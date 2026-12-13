@@ -1,13 +1,19 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Spot the AI</title>
-<meta name="claude:search" content="Spot the AI is a daily guessing game. Players look at a grid of pictures, one made by AI and the rest real photos, and have three guesses to find it, with streaks and a shareable result.">
+<meta name="claude:search" content="Spot the AI is a daily guessing game. Players look at a grid of pictures, one made by AI and the rest real photos, across six levels from 2x2 to 7x7, with three wrong guesses allowed, with streaks and a shareable result.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=IBM+Plex+Mono:wght@400;600&display=swap">
 <link rel="stylesheet" href="style.css">
+</head>
+<body>
 <main>
   <header><h1>Spot<br>the AI</h1><div class="meta" id="meta"></div></header>
   <p class="lead" id="lead"></p>
-  <div id="lives"></div>
+  <div class="bar"><strong id="level"></strong><div id="lives"></div></div>
   <div id="grid"></div>
   <p id="msg" role="status" aria-live="polite"></p>
   <div class="actions" id="actions">
@@ -16,8 +22,8 @@
   </div>
   <section id="result" hidden></section>
 </main>
-<dialog id="dlg"><img id="big" alt=""><div class="actions"><button id="prev" aria-label="Previous picture">←</button><button id="next" aria-label="Next picture">→</button><button id="close" class="primary" style="background:var(--frame);color:var(--sheet)">Close</button></div></dialog>
+<dialog id="dlg"><p id="count-big"></p><img id="big" alt=""><div class="actions"><button id="prev" aria-label="Previous picture">←</button><button id="next" aria-label="Next picture">→</button><button id="pick" class="primary" style="background:var(--mark);border-color:var(--mark);color:var(--sheet)">This one is AI</button><button id="close" >Close</button></div></dialog>
 <script src="puzzles.js"></script>
 <script src="script.js"></script>
-
-</body></html>
+</body>
+</html>
