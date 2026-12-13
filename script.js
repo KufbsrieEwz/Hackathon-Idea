@@ -1,6 +1,6 @@
 (() => {
 const LIVES = 3;                    // wrong guesses allowed across the whole run
-const SIZES = [2, 3, 4, 5, 6, 7];   // grid side length for each level
+const SIZES = [2, 3, 4];         // grid side length for each level
 const $ = id => document.getElementById(id);
 const key = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 
@@ -35,10 +35,10 @@ const levels = SIZES.slice(0, total).map((size, n) => {
   return { size, pics, answer: pics.indexOf(p.levels[n].ai), tell: p.levels[n].tell || "" };
 });
 
-const load = () => { try { return JSON.parse(localStorage.getItem("spotai-levels")) || {}; } catch { return {}; } };
+const load = () => { try { return JSON.parse(localStorage.getItem("spotai-levels3")) || {}; } catch { return {}; } };
 const data = load(); data.games = data.games || {};
 const g = data.games[p.date] || (data.games[p.date] = { level: 0, picks: [], cleared: 0, done: false });
-const save = () => { try { localStorage.setItem("spotai-levels", JSON.stringify(data)); } catch {} };
+const save = () => { try { localStorage.setItem("spotai-levels3", JSON.stringify(data)); } catch {} };
 let sel = null, view = 0, cells = [];
 
 const lv = () => levels[g.level];
@@ -56,7 +56,6 @@ function build() {
   const grid = $("grid");
   grid.textContent = "";
   grid.style.gridTemplateColumns = "repeat(" + lv().size + ",minmax(0,1fr))";
-  grid.classList.toggle("dense", lv().size > 4);
   cells = lv().pics.map((src, i) => {
     const b = document.createElement("button");
     b.className = "cell";
@@ -151,7 +150,10 @@ function guess(i) {
 function open(i) {
   const n = lv().pics.length;
   view = (i + n) % n;
-  $("big").src = lv().pics[view]; $("big").alt = "Picture " + (view + 1);
+  const big = $("big");
+  // size the enlarged picture to its own shape, as large as fits on screen
+  big.onload = () => { big.style.width = "min(100%, " + 70 * big.naturalWidth / big.naturalHeight + "vh)"; };
+  big.src = lv().pics[view]; $("big").alt = "Picture " + (view + 1);
   $("count-big").textContent = "Picture " + (view + 1) + " of " + n;
   $("pick").hidden = over();
   $("pick").disabled = picks().includes(view);
