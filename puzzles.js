@@ -5,7 +5,7 @@
    levels : three AI images, in order 2x2, 3x3, 4x4.
             "tell" is shown after the level (how you could have spotted it).
    The page picks and shuffles the grids for you.                          */
-const samples = n => Array.from({length:n}, (_, i) => "images/img" + String(i + 1).padStart(2, "0") + ".png");
+const samples = n => Array.from({length:n}, (_, i) => "images/real" + String(i + 1).padStart(2, "0") + ".png");
 
 window.PUZZLES = [
   {
