@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>body{margin:0}</style>
 <title>Spot the AI</title>
 <meta name="claude:search" content="Spot the AI is a daily guessing game. Players look at a grid of pictures, one made by AI and the rest real photos, across three levels from 2x2 to 4x4, with three wrong guesses allowed, with streaks and a shareable result.">
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -11,18 +12,21 @@
 </head>
 <body>
 <main>
-  <header><h1>Spot<br>the AI</h1><div class="meta" id="meta"></div></header>
+  <header><h1>Spot the AI</h1><div class="meta" id="meta"></div></header>
   <p class="lead" id="lead"></p>
   <div class="bar"><strong id="level"></strong><div id="lives"></div></div>
-  <div id="grid"></div>
+  <div id="board"><div id="grid"></div></div>
   <p id="msg" role="status" aria-live="polite"></p>
   <div class="actions" id="actions">
     <button id="zoom" disabled>Enlarge</button>
+    <button id="flag" disabled>⚑ Flag</button>
     <button id="guess" class="primary" disabled>This one is AI</button>
+    <button id="go" class="primary" hidden>Next level</button>
+    <button id="show" class="primary" hidden>See result</button>
   </div>
-  <section id="result" hidden></section>
 </main>
-<dialog id="dlg"><p id="count-big"></p><img id="big" alt=""><div class="actions"><button id="prev" aria-label="Previous picture">←</button><button id="next" aria-label="Next picture">→</button><button id="pick" class="primary" style="background:var(--mark);border-color:var(--mark);color:var(--sheet)">This one is AI</button><button id="close" >Close</button></div></dialog>
+<dialog id="res"><section id="result"></section><div class="actions"><button id="resclose">Back to the grid</button></div></dialog>
+<dialog id="dlg"><p id="count-big"></p><img id="big" alt=""><div class="actions"><button id="prev" aria-label="Previous picture">←</button><button id="next" aria-label="Next picture">→</button><button id="bigflag">⚑ Flag</button><button id="pick" class="primary" style="background:var(--mark);border-color:var(--mark);color:var(--sheet)">This one is AI</button><button id="close" >Close</button></div></dialog>
 <script src="puzzles.js"></script>
 <script src="script.js"></script>
 </body>
