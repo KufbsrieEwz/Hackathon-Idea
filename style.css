@@ -62,3 +62,10 @@ main .actions{margin-top:6px}
 main .actions button{padding-inline:12px;white-space:nowrap}
 #flag{min-width:6.6em}
 #dlg .actions button{padding-inline:12px}
+#time{font:600 15px var(--mono);font-variant-numeric:tabular-nums}
+#board{position:relative}
+#start{position:absolute;font-size:18px;padding:16px 26px}
+.yourtime b{font-size:1.3rem;font-variant-numeric:tabular-nums}
+.bar{flex-wrap:nowrap;white-space:nowrap}
+#level,#time{font-size:14px}
+#lives{gap:5px}
