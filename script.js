@@ -4,26 +4,48 @@ const SIZES = [2, 3, 4];         // grid side length for each level
 const $ = id => document.getElementById(id);
 const key = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 
-// dates are written dd-mm-yyyy in puzzles.js; each day's pictures live in images/dd-mm-yyyy/
+// each day's pictures live in images/dd-mm-yyyy/  (real01.png..., ai1.png, ai2.png, ai3.png)
 const flip = d => d.split("-").reverse().join("-");
-const list = (window.PUZZLES || []).map(x => {
-  const date = /^\d\d-/.test(x.date) ? flip(x.date) : x.date;
-  const path = f => f.includes("/") ? f : "images/" + flip(date) + "/" + f;
-  return { date, real: x.real.map(path), levels: x.levels.map(l => ({ ...l, ai: path(l.ai) })) };
-}).sort((a, b) => a.date.localeCompare(b.date));
+const iso = d => /^\d\d-/.test(d) ? flip(d) : d;
+const two = n => String(n).padStart(2, "0");
+const entries = Object.fromEntries((window.PUZZLES || []).map(x => [iso(x.date), x]));   // optional extras per day
 const today = key(new Date());
-const open_ = list.filter(x => x.date <= today);   // future days stay locked
-// a day is playable only if its pictures are really there (checked using its AI images)
-const checks = {};
+const first = window.FIRST_DAY ? iso(window.FIRST_DAY) : Object.keys(entries).sort()[0] || today;   // puzzle No. 1
+const pathIn = date => f => f.includes("/") ? f : "images/" + flip(date) + "/" + f;
+const aiFiles = date => SIZES.map((_, n) => pathIn(date)(entries[date]?.levels?.[n]?.ai || "ai" + (n + 1) + ".png"));
+const realFile = (date, n) => pathIn(date)("real" + two(n) + ".png");
+
+// a day can be picked once its pictures are really in its folder
 const loads = src => new Promise(done => { const i = new Image(); i.onload = () => done(true); i.onerror = () => done(false); i.src = src; });
-const ready = day => checks[day.date] || (checks[day.date] = Promise.all(day.levels.map(l => loads(l.ai))).then(all => all.every(Boolean)));
-let latest;
-for (let i = open_.length - 1; i >= 0 && !latest; i--) if (await ready(open_[i])) latest = open_[i];
-const asked = open_.find(x => x.date === location.hash.slice(1));
-const p = asked && await ready(asked) ? asked : latest;
-if (!p) { $("lead").textContent = "No puzzle yet. Check back soon."; $("actions").hidden = true; return; }
-const num = list.indexOf(p) + 1;
-const total = Math.min(SIZES.length, p.levels.length);
+const checks = {};
+function ready(date) {
+  const need = aiFiles(date).concat(entries[date]?.real ? [] : [realFile(date, 15)]);
+  return checks[date] || (checks[date] = Promise.all(need.map(loads)).then(all => all.every(Boolean)));
+}
+
+async function getDay(date) {
+  const x = entries[date] || {};
+  let real = x.real && x.real.map(pathIn(date));
+  if (!real) {   // count the real photos in the folder
+    const names = Array.from({ length: 48 }, (_, i) => realFile(date, i + 1));
+    const found = await Promise.all(names.map(loads));
+    real = names.filter((_, i) => found[i]);
+  }
+  const levels = aiFiles(date).map((ai, n) => ({ ai, tell: x.levels?.[n]?.tell || x.tells?.[n] || "" }));
+  return { date, real, levels };
+}
+
+// opening day: the newest puzzle up to today, or the first puzzle if it hasn't started yet
+const shift = (date, n) => { const d = new Date(date + "T12:00"); d.setDate(d.getDate() + n); return key(d); };
+async function openingDay() {
+  const start = today < first ? first : today;
+  for (let d = start; d >= first; d = shift(d, -1)) if (await ready(d)) return d;
+  for (let n = 1; n <= 60; n++) for (const d of [shift(start, n), shift(start, -n)]) if (await ready(d)) return d;
+}
+const latest = await openingDay();
+if (!latest) { $("lead").textContent = "No puzzle yet. Check back soon."; $("actions").hidden = true; return; }
+let p, num, levels, g;
+const total = SIZES.length;
 
 // same shuffle for every player on a given day
 function shuffle(arr, text) {
@@ -35,23 +57,23 @@ function shuffle(arr, text) {
 }
 
 // deal real photos from the pool level by level, reshuffling only when it runs out
-let deck = [], round = 0;
-const levels = SIZES.slice(0, total).map((size, n) => {
-  const need = size * size - 1, real = [];
-  if (new Set(p.real).size < need) console.warn("Level " + (n + 1) + " needs " + need + " real photos.");
-  while (real.length < need && p.real.length) {
-    if (!deck.length) deck = shuffle(p.real, p.date + "deck" + round++);
-    const at = deck.findIndex(s => !real.includes(s));
-    if (at < 0) { deck = []; if (new Set(p.real).size <= real.length) break; continue; }
-    real.push(deck.splice(at, 1)[0]);
-  }
-  const pics = shuffle([p.levels[n].ai, ...real], p.date + "level" + n);
-  return { size, pics, answer: pics.indexOf(p.levels[n].ai), tell: p.levels[n].tell || "" };
-});
+function deal(day) {
+  let deck = [], round = 0;
+  return SIZES.map((size, n) => {
+    const need = Math.min(size * size - 1, new Set(day.real).size), real = [];
+    while (real.length < need) {
+      if (!deck.length) deck = shuffle(day.real, day.date + "deck" + round++);
+      const at = deck.findIndex(s => !real.includes(s));
+      if (at < 0) { deck = []; continue; }
+      real.push(deck.splice(at, 1)[0]);
+    }
+    const pics = shuffle([day.levels[n].ai, ...real], day.date + "level" + n);
+    return { size, pics, answer: pics.indexOf(day.levels[n].ai), tell: day.levels[n].tell };
+  });
+}
 
 const load = () => { try { return JSON.parse(localStorage.getItem("spotai-levels3")) || {}; } catch { return {}; } };
 const data = load(); data.games = data.games || {};
-const g = data.games[p.date] || (data.games[p.date] = { level: 0, picks: [], cleared: 0, done: false });
 const save = () => { try { localStorage.setItem("spotai-levels3", JSON.stringify(data)); } catch {} };
 let sel = null, view = 0, cells = [];
 
@@ -69,7 +91,6 @@ const resume = () => { if (!g.since) g.since = Date.now(); save(); };
 const pause = () => { g.time = elapsed(); g.since = null; };
 const showTime = () => { $("time").textContent = "⏱ " + clock(elapsed()); };
 
-$("meta").textContent = "📅 No. " + num + " · " + new Date(p.date + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
 $("lead").textContent = "Find the AI image in each grid. " + total + " levels, " + LIVES + " wrong guesses for the whole run.";
 
 const circle = '<svg viewBox="0 0 100 100" aria-hidden="true"><path pathLength="400" d="M62 9C32 0 6 22 7 52s27 44 52 40 36-24 33-47S71 8 40 12"/></svg>';
@@ -151,7 +172,7 @@ function result() {
   }
   h.textContent = g.cleared === total ? "You beat all " + total + " levels." : "Out of guesses. It was picture " + (lv().answer + 1) + ".";
   const rows = g.picks.map((ps, n) => (n + 1) + " " + ps.map(i => i === levels[n].answer ? "🟩" : "🟥").join(""));
-  const share = "Spot the AI No. " + num + " " + g.cleared + "/" + total + (g.time !== undefined ? " ⏱ " + clock(g.time) : "") + "\n" + rows.join("\n") +
+  const share = "Spot the AI " + (num > 0 ? "No. " + num : flip(p.date)) + " " + g.cleared + "/" + total + (g.time !== undefined ? " ⏱ " + clock(g.time) : "") + "\n" + rows.join("\n") +
     (location.protocol.startsWith("http") ? "\n" + location.href.split("#")[0] : "");
   r.insertAdjacentHTML("beforeend",
     "<div class='stats'>" + stats().map(([v, l]) => "<div><b>" + v + "</b>" + l + "</div>").join("") + "</div>" +
@@ -171,8 +192,20 @@ function toggleFlag(i) {
   save(); draw();
 }
 
+// switch to another day without reloading the page
+async function pickDay(date) {
+  const day = await getDay(date);
+  p = day; levels = deal(day);
+  num = Math.round((new Date(date + "T12:00") - new Date(first + "T12:00")) / 864e5) + 1;
+  g = data.games[date] || (data.games[date] = { level: 0, picks: [], cleared: 0, done: false });
+  $("meta").textContent = "📅 " + (num > 0 ? "No. " + num + " · " : "") + new Date(date + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  $("msg").textContent = "";
+  build();
+  if (g.done) showResult();
+}
+
 // calendar of past puzzles
-let month = new Date(p.date + "T12:00");
+let month;
 function calendar() {
   const y = month.getFullYear(), m = month.getMonth();
   $("calmonth").textContent = month.toLocaleDateString(undefined, { month: "long", year: "numeric" });
@@ -182,20 +215,19 @@ function calendar() {
   for (let i = new Date(y, m, 1).getDay(); i > 0; i--) box.append(document.createElement("span"));
   for (let d = 1; d <= new Date(y, m + 1, 0).getDate(); d++) {
     const date = key(new Date(y, m, d)), saved = data.games[date];
-    const state = !saved || !saved.started && !saved.done ? "" : saved.done ? (saved.cleared === saved.of || saved.cleared === list.find(x => x.date === date)?.levels.length ? "won" : "lost") : "going";
+    const state = !saved || !saved.started && !saved.done ? "" : saved.done ? (saved.cleared === total ? "won" : "lost") : "going";
     const b = document.createElement("button");
     b.textContent = d;
     b.disabled = true;   // stays locked unless the day's pictures load
-    const day = open_.find(x => x.date === date);
-    if (day) ready(day).then(ok => { b.disabled = !ok; });
+    ready(date).then(ok => { b.disabled = !ok; });
     b.className = state + (date === p.date ? " current" : "");
     b.setAttribute("aria-label", b.textContent + " " + $("calmonth").textContent + (state ? ", " + { won: "solved", lost: "missed", going: "in progress" }[state] : ""));
-    b.onclick = () => { $("cal").close(); if (date !== p.date) { location.hash = date; location.reload(); } };
+    b.onclick = () => { $("cal").close(); if (date !== p.date) pickDay(date); };
     box.append(b);
   }
-  const stamp = y * 12 + m, at = s => +s.slice(0, 4) * 12 + +s.slice(5, 7) - 1;
-  $("calprev").disabled = stamp <= at(open_[0].date);
-  $("calnext").disabled = stamp >= at(latest.date);
+  const at = s => +s.slice(0, 4) * 12 + +s.slice(5, 7) - 1, away = y * 12 + m - at(first);
+  $("calprev").disabled = away <= -12;
+  $("calnext").disabled = away >= 12;
 }
 $("meta").onclick = () => { month = new Date(p.date + "T12:00"); calendar(); $("cal").showModal(); };
 $("calprev").onclick = () => { month = new Date(month.getFullYear(), month.getMonth() - 1, 1); calendar(); };
@@ -221,7 +253,7 @@ function guess(i) {
     if (g.done) pause();
     $("msg").textContent = g.done ? "" : "That one is a real photo. Try again.";
   }
-  if (g.done) g.late = p.date < latest.date;
+  if (g.done) g.late = p.date !== latest;
   sel = null; save(); draw();
   if (g.done) showResult();
 }
@@ -244,7 +276,7 @@ function open(i) {
 $("guess").onclick = () => guess(sel);
 $("go").onclick = () => { g.level++; resume(); $("msg").textContent = ""; build(); };
 $("start").onclick = () => { g.started = true; resume(); draw(); };
-setInterval(() => { if (g.since) showTime(); }, 100);
+setInterval(() => { if (g && g.since) showTime(); }, 100);
 $("show").onclick = showResult;
 $("resclose").onclick = () => $("res").close();
 $("pick").onclick = () => { $("dlg").close(); guess(view); };
@@ -259,13 +291,12 @@ $("dlg").addEventListener("keydown", e => { if (e.key === "ArrowLeft") open(view
 setInterval(() => {
   const now = new Date(), mid = new Date(now);
   mid.setHours(24, 0, 0, 0);
-  if (key(now) !== today && list.some(x => x.date === key(now))) { location.reload(); return; }
+  if (key(now) !== today) { location.reload(); return; }   // a new day has started
   const c = $("count");
   if (!c) return;
   const s = Math.floor((mid - now) / 1000), f = n => String(n).padStart(2, "0");
   c.textContent = "Next puzzle in " + f(s / 3600 | 0) + ":" + f(s / 60 % 60 | 0) + ":" + f(s % 60);
 }, 1000);
 
-build();
-if (g.done) showResult();
+await pickDay(latest);
 })();
