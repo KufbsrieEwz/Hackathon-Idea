@@ -69,3 +69,20 @@ main .actions button{padding-inline:12px;white-space:nowrap}
 .bar{flex-wrap:nowrap;white-space:nowrap}
 #level,#time{font-size:14px}
 #lives{gap:5px}
+button.meta{font:600 12px var(--mono);color:var(--fg);padding:7px 10px;border:2px solid var(--line);white-space:nowrap}
+#cal{width:min(92vw,380px);background:var(--bg);color:var(--fg);border:2px solid var(--fg);padding:14px}
+#cal button{color:var(--fg);border-color:var(--fg)}
+.calhead{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.calhead button{padding:6px 14px}
+#days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:12px;text-align:center}
+#days span{font:11px var(--mono);color:var(--muted)}
+#days button{aspect-ratio:1;padding:0;min-width:0;font-size:14px}
+#cal #days button:disabled{border-color:transparent;font-weight:400}
+#cal #days button.won{background:var(--ok);border-color:var(--ok);color:var(--bg)}
+#cal #days button.lost{background:var(--mark);border-color:var(--mark);color:var(--bg)}
+#cal #days button.going{background:#ffc820;border-color:#ffc820;color:#171a19}
+#cal #days button.current{outline:3px solid var(--fg);outline-offset:1px}
+.legend{display:flex;gap:14px;font:11px var(--mono);color:var(--muted);margin:10px 0 0}
+.legend span::before{content:"";display:inline-block;width:9px;height:9px;margin-right:5px;background:var(--ok)}
+.legend .lost::before{background:var(--mark)}
+.legend .going::before{background:#ffc820}

@@ -4,9 +4,17 @@ const SIZES = [2, 3, 4];         // grid side length for each level
 const $ = id => document.getElementById(id);
 const key = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 
-const list = [...(window.PUZZLES || [])].sort((a, b) => a.date.localeCompare(b.date));
+// dates are written dd-mm-yyyy in puzzles.js; each day's pictures live in images/dd-mm-yyyy/
+const flip = d => d.split("-").reverse().join("-");
+const list = (window.PUZZLES || []).map(x => {
+  const date = /^\d\d-/.test(x.date) ? flip(x.date) : x.date;
+  const path = f => f.includes("/") ? f : "images/" + flip(date) + "/" + f;
+  return { date, real: x.real.map(path), levels: x.levels.map(l => ({ ...l, ai: path(l.ai) })) };
+}).sort((a, b) => a.date.localeCompare(b.date));
 const today = key(new Date());
-const p = list.filter(x => x.date <= today).pop();
+const open_ = list.filter(x => x.date <= today);   // future days stay locked
+const latest = open_[open_.length - 1];
+const p = open_.find(x => x.date === location.hash.slice(1)) || latest;
 if (!p) { $("lead").textContent = "No puzzle yet. Check back soon."; $("actions").hidden = true; return; }
 const num = list.indexOf(p) + 1;
 const total = Math.min(SIZES.length, p.levels.length);
@@ -55,7 +63,7 @@ const resume = () => { if (!g.since) g.since = Date.now(); save(); };
 const pause = () => { g.time = elapsed(); g.since = null; };
 const showTime = () => { $("time").textContent = "⏱ " + clock(elapsed()); };
 
-$("meta").innerHTML = "No. " + num + "<br>" + new Date(p.date + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+$("meta").textContent = "📅 No. " + num + " · " + new Date(p.date + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
 $("lead").textContent = "Find the AI image in each grid. " + total + " levels, " + LIVES + " wrong guesses for the whole run.";
 
 const circle = '<svg viewBox="0 0 100 100" aria-hidden="true"><path pathLength="400" d="M62 9C32 0 6 22 7 52s27 44 52 40 36-24 33-47S71 8 40 12"/></svg>';
@@ -115,7 +123,7 @@ function draw() {
 function stats() {
   const done = Object.entries(data.games).filter(([, v]) => v.done).sort();
   let streak = 0, prev = null;
-  for (const [d, v] of done) {
+  for (const [d, v] of done.filter(([, v]) => !v.late)) {   // archive plays do not count toward streaks
     const next = prev && (() => { const x = new Date(prev + "T12:00"); x.setDate(x.getDate() + 1); return key(x); })();
     streak = v.cleared === total ? (d === next ? streak + 1 : 1) : 0;
     prev = d;
@@ -157,6 +165,35 @@ function toggleFlag(i) {
   save(); draw();
 }
 
+// calendar of past puzzles
+let month = new Date(p.date + "T12:00");
+function calendar() {
+  const y = month.getFullYear(), m = month.getMonth();
+  $("calmonth").textContent = month.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  const box = $("days");
+  box.textContent = "";
+  ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].forEach(d => box.insertAdjacentHTML("beforeend", "<span>" + d + "</span>"));
+  for (let i = new Date(y, m, 1).getDay(); i > 0; i--) box.append(document.createElement("span"));
+  for (let d = 1; d <= new Date(y, m + 1, 0).getDate(); d++) {
+    const date = key(new Date(y, m, d)), saved = data.games[date];
+    const state = !saved || !saved.started && !saved.done ? "" : saved.done ? (saved.cleared === saved.of || saved.cleared === list.find(x => x.date === date)?.levels.length ? "won" : "lost") : "going";
+    const b = document.createElement("button");
+    b.textContent = d;
+    b.disabled = !open_.some(x => x.date === date);
+    b.className = state + (date === p.date ? " current" : "");
+    b.setAttribute("aria-label", b.textContent + " " + $("calmonth").textContent + (state ? ", " + { won: "solved", lost: "missed", going: "in progress" }[state] : ""));
+    b.onclick = () => { $("cal").close(); if (date !== p.date) { location.hash = date; location.reload(); } };
+    box.append(b);
+  }
+  const stamp = y * 12 + m, at = s => +s.slice(0, 4) * 12 + +s.slice(5, 7) - 1;
+  $("calprev").disabled = stamp <= at(open_[0].date);
+  $("calnext").disabled = stamp >= at(latest.date);
+}
+$("meta").onclick = () => { month = new Date(p.date + "T12:00"); calendar(); $("cal").showModal(); };
+$("calprev").onclick = () => { month = new Date(month.getFullYear(), month.getMonth() - 1, 1); calendar(); };
+$("calnext").onclick = () => { month = new Date(month.getFullYear(), month.getMonth() + 1, 1); calendar(); };
+$("calclose").onclick = () => $("cal").close();
+
 function showResult() {
   result();
   $("res").showModal();
@@ -169,12 +206,14 @@ function guess(i) {
     pause();
     g.cleared = g.level + 1;
     g.done = g.cleared === total;
+    g.of = total;
     $("msg").textContent = "";
   } else {
     g.done = wrongTotal() >= LIVES;
     if (g.done) pause();
     $("msg").textContent = g.done ? "" : "That one is a real photo. Try again.";
   }
+  if (g.done) g.late = p.date < latest.date;
   sel = null; save(); draw();
   if (g.done) showResult();
 }

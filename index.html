@@ -12,7 +12,7 @@
 </head>
 <body>
 <main>
-  <header><h1>Spot the AI</h1><div class="meta" id="meta"></div></header>
+  <header><h1>Spot the AI</h1><button class="meta" id="meta" aria-haspopup="dialog">Calendar</button></header>
   <p class="lead" id="lead"></p>
   <div class="bar"><strong id="level"></strong><span id="time" role="timer">0:00.0</span><div id="lives"></div></div>
   <div id="board"><div id="grid"></div><button id="start" class="primary" hidden>Start the timer</button></div>
@@ -25,6 +25,12 @@
     <button id="show" class="primary" hidden>See result</button>
   </div>
 </main>
+<dialog id="cal" aria-labelledby="calmonth">
+  <div class="calhead"><button id="calprev" aria-label="Previous month">←</button><strong id="calmonth"></strong><button id="calnext" aria-label="Next month">→</button></div>
+  <div id="days"></div>
+  <p class="legend"><span class="won">solved</span><span class="lost">missed</span><span class="going">in progress</span></p>
+  <div class="actions"><button id="calclose">Close</button></div>
+</dialog>
 <dialog id="res"><section id="result"></section><div class="actions"><button id="resclose">Back to the grid</button></div></dialog>
 <dialog id="dlg"><p id="count-big"></p><img id="big" alt=""><div class="actions"><button id="prev" aria-label="Previous picture">←</button><button id="next" aria-label="Next picture">→</button><button id="bigflag">⚑ Flag</button><button id="pick" class="primary" style="background:var(--mark);border-color:var(--mark);color:var(--sheet)">This one is AI</button><button id="close" >Close</button></div></dialog>
 <script src="puzzles.js"></script>
