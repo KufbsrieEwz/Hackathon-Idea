@@ -1,4 +1,4 @@
-(() => {
+(async () => {
 const LIVES = 3;                    // wrong guesses allowed across the whole run
 const SIZES = [2, 3, 4];         // grid side length for each level
 const $ = id => document.getElementById(id);
@@ -13,8 +13,14 @@ const list = (window.PUZZLES || []).map(x => {
 }).sort((a, b) => a.date.localeCompare(b.date));
 const today = key(new Date());
 const open_ = list.filter(x => x.date <= today);   // future days stay locked
-const latest = open_[open_.length - 1];
-const p = open_.find(x => x.date === location.hash.slice(1)) || latest;
+// a day is playable only if its pictures are really there (checked using its AI images)
+const checks = {};
+const loads = src => new Promise(done => { const i = new Image(); i.onload = () => done(true); i.onerror = () => done(false); i.src = src; });
+const ready = day => checks[day.date] || (checks[day.date] = Promise.all(day.levels.map(l => loads(l.ai))).then(all => all.every(Boolean)));
+let latest;
+for (let i = open_.length - 1; i >= 0 && !latest; i--) if (await ready(open_[i])) latest = open_[i];
+const asked = open_.find(x => x.date === location.hash.slice(1));
+const p = asked && await ready(asked) ? asked : latest;
 if (!p) { $("lead").textContent = "No puzzle yet. Check back soon."; $("actions").hidden = true; return; }
 const num = list.indexOf(p) + 1;
 const total = Math.min(SIZES.length, p.levels.length);
@@ -179,7 +185,9 @@ function calendar() {
     const state = !saved || !saved.started && !saved.done ? "" : saved.done ? (saved.cleared === saved.of || saved.cleared === list.find(x => x.date === date)?.levels.length ? "won" : "lost") : "going";
     const b = document.createElement("button");
     b.textContent = d;
-    b.disabled = !open_.some(x => x.date === date);
+    b.disabled = true;   // stays locked unless the day's pictures load
+    const day = open_.find(x => x.date === date);
+    if (day) ready(day).then(ok => { b.disabled = !ok; });
     b.className = state + (date === p.date ? " current" : "");
     b.setAttribute("aria-label", b.textContent + " " + $("calmonth").textContent + (state ? ", " + { won: "solved", lost: "missed", going: "in progress" }[state] : ""));
     b.onclick = () => { $("cal").close(); if (date !== p.date) { location.hash = date; location.reload(); } };

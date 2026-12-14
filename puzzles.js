@@ -1,40 +1,41 @@
 /* ONE BLOCK PER DAY.
    date   : dd-mm-yyyy. Put that day's pictures in images/dd-mm-yyyy/
-   real   : file names of the real photos (15 minimum, 26 means none repeats)
-   levels : three AI images, in order 2x2, 3x3, 4x4.
+   real   : how many real photos, named real01.png, real02.png and so on
+            (15 minimum, 26 means none repeats)
+   levels : ai1.png, ai2.png, ai3.png for the 2x2, 3x3 and 4x4 grids.
             "tell" is shown after the level (how you could have spotted it).
-   Write file names only. The page adds the folder for you.
+   The page adds the folder for you.
    Future dates stay locked until that day.                              */
 
-// the sample days share one list; give each real day its own list
-const REAL = ["img01.png", "img02.png", "img03.png", "img04.png", "img05.png", "img06.png", "img08.png", "img09.png", "img10.png", "img11.png", "img12.png", "img13.png", "img14.png", "img16.png", "img17.png", "img18.png", "img19.png", "img20.png", "img21.png", "img22.png", "img24.png", "img25.png", "img26.png", "img27.png", "img28.png", "img29.png"];
+// reals(26) means real01.png, real02.png ... real26.png
+const reals = n => Array.from({length:n}, (_, i) => "real" + String(i + 1).padStart(2, "0") + ".png");
 
 window.PUZZLES = [
   {
     date: "12-12-2026",            // pictures are in images/12-12-2026/
-    real: REAL,
+    real: reals(26),
     levels: [
-      { ai: "img07.png", tell: "Sample level 1." },
-      { ai: "img15.png", tell: "Sample level 2." },
-      { ai: "img23.png", tell: "Sample level 3." }
+      { ai: "ai1.png", tell: "Sample level 1." },
+      { ai: "ai2.png", tell: "Sample level 2." },
+      { ai: "ai3.png", tell: "Sample level 3." }
     ]
   },
   {
     date: "13-12-2026",            // pictures are in images/13-12-2026/
-    real: REAL,
+    real: reals(26),
     levels: [
-      { ai: "img07.png", tell: "Sample level 1." },
-      { ai: "img15.png", tell: "Sample level 2." },
-      { ai: "img23.png", tell: "Sample level 3." }
+      { ai: "ai1.png", tell: "Sample level 1." },
+      { ai: "ai2.png", tell: "Sample level 2." },
+      { ai: "ai3.png", tell: "Sample level 3." }
     ]
   },
   {
     date: "14-12-2026",            // pictures are in images/14-12-2026/
-    real: REAL,
+    real: reals(26),
     levels: [
-      { ai: "img07.png", tell: "Sample level 1." },
-      { ai: "img15.png", tell: "Sample level 2." },
-      { ai: "img23.png", tell: "Sample level 3." }
+      { ai: "ai1.png", tell: "Sample level 1." },
+      { ai: "ai2.png", tell: "Sample level 2." },
+      { ai: "ai3.png", tell: "Sample level 3." }
     ]
   }
 ];
