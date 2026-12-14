@@ -48,6 +48,13 @@ const solved = () => picks().includes(lv().answer);
 const wrongTotal = () => g.picks.reduce((sum, ps, n) => sum + (ps || []).filter(i => i !== levels[n].answer).length, 0);
 const over = () => g.done || solved();   // current grid is finished
 
+// the clock runs only while an unsolved grid is on screen
+const elapsed = () => (g.time || 0) + (g.since ? Date.now() - g.since : 0);
+const clock = ms => { const t = Math.floor(ms / 100); return Math.floor(t / 600) + ":" + String(Math.floor(t / 10) % 60).padStart(2, "0") + "." + t % 10; };
+const resume = () => { if (!g.since) g.since = Date.now(); save(); };
+const pause = () => { g.time = elapsed(); g.since = null; };
+const showTime = () => { $("time").textContent = "⏱ " + clock(elapsed()); };
+
 $("meta").innerHTML = "No. " + num + "<br>" + new Date(p.date + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 $("lead").textContent = "Find the AI image in each grid. " + total + " levels, " + LIVES + " wrong guesses for the whole run.";
 
@@ -98,6 +105,11 @@ function draw() {
   $("show").hidden = !g.done;
   if (solved() && !g.done) $("msg").textContent = "Level " + (g.level + 1) + " cleared. " + lv().tell;
   if (g.done) $("msg").textContent = lv().tell;
+  const waiting = !g.started && !g.done;   // pictures stay hidden until Start
+  $("start").hidden = !waiting;
+  $("grid").style.visibility = waiting ? "hidden" : "";
+  $("time").hidden = g.done && g.time === undefined;
+  showTime();
 }
 
 function stats() {
@@ -119,9 +131,13 @@ function result() {
   r.innerHTML = "<h2></h2><p id='tell'></p>";
   const h = r.querySelector("h2");
   $("tell").textContent = lv().tell;
+  if (g.time !== undefined) {
+    const full = Object.values(data.games).filter(v => v.done && v.cleared === total && v.time !== undefined).map(v => v.time);
+    r.insertAdjacentHTML("beforeend", "<p class='yourtime'>Your time <b>" + clock(g.time) + "</b>" + (full.length ? " · best full clear " + clock(Math.min(...full)) : "") + "</p>");
+  }
   h.textContent = g.cleared === total ? "You beat all " + total + " levels." : "Out of guesses. It was picture " + (lv().answer + 1) + ".";
   const rows = g.picks.map((ps, n) => (n + 1) + " " + ps.map(i => i === levels[n].answer ? "🟩" : "🟥").join(""));
-  const share = "Spot the AI No. " + num + " " + g.cleared + "/" + total + "\n" + rows.join("\n") +
+  const share = "Spot the AI No. " + num + " " + g.cleared + "/" + total + (g.time !== undefined ? " ⏱ " + clock(g.time) : "") + "\n" + rows.join("\n") +
     (location.protocol.startsWith("http") ? "\n" + location.href.split("#")[0] : "");
   r.insertAdjacentHTML("beforeend",
     "<div class='stats'>" + stats().map(([v, l]) => "<div><b>" + v + "</b>" + l + "</div>").join("") + "</div>" +
@@ -150,11 +166,13 @@ function guess(i) {
   if (i === null || over() || picks().includes(i)) return;
   picks().push(i);
   if (i === lv().answer) {
+    pause();
     g.cleared = g.level + 1;
     g.done = g.cleared === total;
     $("msg").textContent = "";
   } else {
     g.done = wrongTotal() >= LIVES;
+    if (g.done) pause();
     $("msg").textContent = g.done ? "" : "That one is a real photo. Try again.";
   }
   sel = null; save(); draw();
@@ -177,7 +195,9 @@ function open(i) {
 }
 
 $("guess").onclick = () => guess(sel);
-$("go").onclick = () => { g.level++; save(); $("msg").textContent = ""; build(); };
+$("go").onclick = () => { g.level++; resume(); $("msg").textContent = ""; build(); };
+$("start").onclick = () => { g.started = true; resume(); draw(); };
+setInterval(() => { if (g.since) showTime(); }, 100);
 $("show").onclick = showResult;
 $("resclose").onclick = () => $("res").close();
 $("pick").onclick = () => { $("dlg").close(); guess(view); };
