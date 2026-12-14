@@ -43,6 +43,7 @@ let sel = null, view = 0, cells = [];
 
 const lv = () => levels[g.level];
 const picks = () => g.picks[g.level] || (g.picks[g.level] = []);
+const flags = () => ((g.flags || (g.flags = []))[g.level] || (g.flags[g.level] = []));   // suspicious pictures
 const solved = () => picks().includes(lv().answer);
 const wrongTotal = () => g.picks.reduce((sum, ps, n) => sum + (ps || []).filter(i => i !== levels[n].answer).length, 0);
 const over = () => g.done || solved();   // current grid is finished
@@ -55,7 +56,7 @@ const circle = '<svg viewBox="0 0 100 100" aria-hidden="true"><path pathLength="
 function build() {
   const grid = $("grid");
   grid.textContent = "";
-  grid.style.gridTemplateColumns = "repeat(" + lv().size + ",minmax(0,1fr))";
+  grid.style.gridTemplateColumns = grid.style.gridTemplateRows = "repeat(" + lv().size + ",minmax(0,1fr))";
   cells = lv().pics.map((src, i) => {
     const b = document.createElement("button");
     b.className = "cell";
@@ -69,7 +70,6 @@ function build() {
     b.append(img); grid.append(b);
     return b;
   });
-  $("result").hidden = true;
   sel = null;
   draw();
 }
@@ -81,6 +81,9 @@ function draw() {
     const wrong = picks().includes(i) && i !== answer, isAI = over() && i === answer;
     b.className = "cell" + (sel === i ? " sel" : "") + (wrong ? " wrong" : "") + (isAI ? " ai" : "");
     b.insertAdjacentHTML("beforeend", '<span class="n">' + (i + 1) + "</span>");
+    const flagged = !over() && !wrong && flags().includes(i);
+    if (flagged) { b.classList.add("flagged"); b.insertAdjacentHTML("beforeend", '<span class="flag">⚑</span>'); }
+    b.setAttribute("aria-label", "Picture " + (i + 1) + (flagged ? ", flagged" : ""));
     if (isAI) b.insertAdjacentHTML("beforeend", circle + '<span class="tag">AI</span>');
     else if (wrong) b.insertAdjacentHTML("beforeend", '<span class="tag">REAL</span>');
   });
@@ -88,8 +91,13 @@ function draw() {
   const left = LIVES - wrongTotal();
   $("lives").innerHTML = Array.from({ length: LIVES }, (_, i) => '<i class="' + (i >= left ? "used" : "") + '"></i>').join("") + " " + left + " left";
   $("zoom").disabled = sel === null; $("guess").disabled = sel === null;
-  $("actions").hidden = over();
-  if (over()) result();
+  $("zoom").hidden = $("guess").hidden = $("flag").hidden = over();
+  $("flag").disabled = sel === null || picks().includes(sel);
+  $("flag").textContent = flags().includes(sel) ? "⚑ Unflag" : "⚑ Flag";
+  $("go").hidden = !solved() || g.done;
+  $("show").hidden = !g.done;
+  if (solved() && !g.done) $("msg").textContent = "Level " + (g.level + 1) + " cleared. " + lv().tell;
+  if (g.done) $("msg").textContent = lv().tell;
 }
 
 function stats() {
@@ -108,16 +116,9 @@ function stats() {
 
 function result() {
   const r = $("result");
-  r.hidden = false;
   r.innerHTML = "<h2></h2><p id='tell'></p>";
   const h = r.querySelector("h2");
   $("tell").textContent = lv().tell;
-  if (!g.done) {
-    h.textContent = "Level " + (g.level + 1) + " cleared.";
-    r.insertAdjacentHTML("beforeend", "<div class='actions'><button class='primary' id='go'>Next level</button></div>");
-    $("go").onclick = () => { g.level++; save(); $("msg").textContent = ""; build(); window.scrollTo({ top: 0 }); };
-    return;
-  }
   h.textContent = g.cleared === total ? "You beat all " + total + " levels." : "Out of guesses. It was picture " + (lv().answer + 1) + ".";
   const rows = g.picks.map((ps, n) => (n + 1) + " " + ps.map(i => i === levels[n].answer ? "🟩" : "🟥").join(""));
   const share = "Spot the AI No. " + num + " " + g.cleared + "/" + total + "\n" + rows.join("\n") +
@@ -133,6 +134,18 @@ function result() {
   };
 }
 
+function toggleFlag(i) {
+  if (i === null || over() || picks().includes(i)) return;
+  const at = flags().indexOf(i);
+  at < 0 ? flags().push(i) : flags().splice(at, 1);
+  save(); draw();
+}
+
+function showResult() {
+  result();
+  $("res").showModal();
+}
+
 function guess(i) {
   if (i === null || over() || picks().includes(i)) return;
   picks().push(i);
@@ -145,6 +158,7 @@ function guess(i) {
     $("msg").textContent = g.done ? "" : "That one is a real photo. Try again.";
   }
   sel = null; save(); draw();
+  if (g.done) showResult();
 }
 
 function open(i) {
@@ -152,17 +166,24 @@ function open(i) {
   view = (i + n) % n;
   const big = $("big");
   // size the enlarged picture to its own shape, as large as fits on screen
-  big.onload = () => { big.style.width = "min(100%, " + 70 * big.naturalWidth / big.naturalHeight + "vh)"; };
+  big.onload = () => { big.style.width = "min(100%, calc(" + big.naturalWidth / big.naturalHeight + " * (100dvh - 270px)))"; };
   big.src = lv().pics[view]; $("big").alt = "Picture " + (view + 1);
   $("count-big").textContent = "Picture " + (view + 1) + " of " + n;
   $("pick").hidden = over();
   $("pick").disabled = picks().includes(view);
+  $("bigflag").hidden = over() || picks().includes(view);
+  $("bigflag").textContent = flags().includes(view) ? "⚑ Unflag" : "⚑ Flag";
   if (!$("dlg").open) $("dlg").showModal();
 }
 
 $("guess").onclick = () => guess(sel);
+$("go").onclick = () => { g.level++; save(); $("msg").textContent = ""; build(); };
+$("show").onclick = showResult;
+$("resclose").onclick = () => $("res").close();
 $("pick").onclick = () => { $("dlg").close(); guess(view); };
 $("zoom").onclick = () => open(sel);
+$("flag").onclick = () => toggleFlag(sel);
+$("bigflag").onclick = () => { toggleFlag(view); open(view); };
 $("prev").onclick = () => open(view - 1);
 $("next").onclick = () => open(view + 1);
 $("close").onclick = () => $("dlg").close();
@@ -179,4 +200,5 @@ setInterval(() => {
 }, 1000);
 
 build();
+if (g.done) showResult();
 })();
