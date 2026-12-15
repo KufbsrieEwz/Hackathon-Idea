@@ -15,12 +15,17 @@ const pathIn = date => f => f.includes("/") ? f : "images/" + flip(date) + "/" +
 const aiFiles = date => SIZES.map((_, n) => pathIn(date)(entries[date]?.levels?.[n]?.ai || "ai" + (n + 1) + ".png"));
 const realFile = (date, n) => pathIn(date)("real" + two(n) + ".png");
 
-// a day can be picked once its pictures are really in its folder
-const loads = src => new Promise(done => { const i = new Image(); i.onload = () => done(true); i.onerror = () => done(false); i.src = src; });
-const checks = {};
+// a day can be picked once its pictures are really in its folder.
+// On a web server we only ask whether each file exists, without downloading it.
+const probe = src => new Promise(done => { const i = new Image(); i.onload = () => done(true); i.onerror = () => done(false); i.src = src; });
+const known = {};
+const exists = src => known[src] || (known[src] = location.protocol.startsWith("http")
+  ? fetch(src, { method: "HEAD" }).then(r => r.ok || (r.status !== 404 && probe(src)), () => probe(src))
+  : probe(src));
 function ready(date) {
+  if (date > today) return Promise.resolve(false);   // future days are locked
   const need = aiFiles(date).concat(entries[date]?.real ? [] : [realFile(date, 15)]);
-  return checks[date] || (checks[date] = Promise.all(need.map(loads)).then(all => all.every(Boolean)));
+  return Promise.all(need.map(exists)).then(all => all.every(Boolean));
 }
 
 async function getDay(date) {
@@ -28,22 +33,20 @@ async function getDay(date) {
   let real = x.real && x.real.map(pathIn(date));
   if (!real) {   // count the real photos in the folder
     const names = Array.from({ length: 48 }, (_, i) => realFile(date, i + 1));
-    const found = await Promise.all(names.map(loads));
+    const found = await Promise.all(names.map(exists));
     real = names.filter((_, i) => found[i]);
   }
   const levels = aiFiles(date).map((ai, n) => ({ ai, tell: x.levels?.[n]?.tell || x.tells?.[n] || "" }));
   return { date, real, levels };
 }
 
-// opening day: the newest puzzle up to today, or the first puzzle if it hasn't started yet
+// opening day: the newest puzzle up to today
 const shift = (date, n) => { const d = new Date(date + "T12:00"); d.setDate(d.getDate() + n); return key(d); };
 async function openingDay() {
-  const start = today < first ? first : today;
-  for (let d = start; d >= first; d = shift(d, -1)) if (await ready(d)) return d;
-  for (let n = 1; n <= 60; n++) for (const d of [shift(start, n), shift(start, -n)]) if (await ready(d)) return d;
+  for (let n = 0; n <= 60; n++) if (await ready(shift(today, -n))) return shift(today, -n);
 }
 const latest = await openingDay();
-if (!latest) { $("lead").textContent = "No puzzle yet. Check back soon."; $("actions").hidden = true; return; }
+if (!latest) { $("loading").hidden = true; $("lead").textContent = "No puzzle yet. Check back soon."; $("actions").hidden = true; return; }
 let p, num, levels, g;
 const total = SIZES.length;
 
@@ -99,7 +102,18 @@ $("lead").textContent = "Find the AI image in each grid. " + total + " levels, "
 
 const circle = '<svg viewBox="0 0 100 100" aria-hidden="true"><path pathLength="400" d="M62 9C32 0 6 22 7 52s27 44 52 40 36-24 33-47S71 8 40 12"/></svg>';
 
+// spinner while pictures are on their way
+let token = 0;
+function setLoading(on) {
+  $("loading").hidden = !on;
+  $("board").classList.toggle("busy", on);
+  $("actions").style.visibility = on ? "hidden" : "";
+}
+const preload = pics => pics.forEach(src => { new Image().src = src; });
+
 function build() {
+  const mine = ++token;
+  setLoading(true);
   const grid = $("grid");
   grid.textContent = "";
   grid.style.gridTemplateColumns = grid.style.gridTemplateRows = "repeat(" + lv().size + ",minmax(0,1fr))";
@@ -118,6 +132,12 @@ function build() {
   });
   sel = null;
   draw();
+  Promise.all(cells.map(b => b.querySelector("img").decode().catch(() => {}))).then(() => {
+    if (mine !== token) return;   // the player has moved on to another day
+    setLoading(false);
+    if (g.started && !over()) resume();   // the clock waits for the pictures
+    if (levels[g.level + 1]) preload(levels[g.level + 1].pics);
+  });
 }
 
 function draw() {
@@ -199,7 +219,11 @@ function toggleFlag(i) {
 // switch to another day without reloading the page
 const dealt = {};
 async function pickDay(date) {
+  const mine = ++token;
+  if (g && g.since) { pause(); save(); }   // stop the clock on the day being left
+  setLoading(true);
   const day = await getDay(date);
+  if (mine !== token) return;
   p = day; levels = dealt[date] || (dealt[date] = deal(day));
   num = Math.round((new Date(date + "T12:00") - new Date(first + "T12:00")) / 864e5) + 1;
   g = data.games[date] || (data.games[date] = { level: 0, picks: [], cleared: 0, done: false });
@@ -208,6 +232,9 @@ async function pickDay(date) {
     saved.forEach((list, n) => list && list.forEach((v, k) => { if (typeof v === "number") list[k] = levels[n].old[v]; }));
   $("meta").textContent = "📅 " + (num > 0 ? "No. " + num + " · " : "") + new Date(date + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
   $("msg").textContent = "";
+  const title = entries[date]?.title || "";
+  $("daytitle").textContent = title;
+  $("daytitle").hidden = !title;
   build();
   if (g.done) showResult();
 }
@@ -217,8 +244,9 @@ let month;
 function calendar() {
   const y = month.getFullYear(), m = month.getMonth();
   $("calmonth").textContent = month.toLocaleDateString(undefined, { month: "long", year: "numeric" });
-  const box = $("days");
+  const box = $("days"), checking = [];
   box.textContent = "";
+  $("checking").hidden = false;
   ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].forEach(d => box.insertAdjacentHTML("beforeend", "<span>" + d + "</span>"));
   for (let i = new Date(y, m, 1).getDay(); i > 0; i--) box.append(document.createElement("span"));
   for (let d = 1; d <= new Date(y, m + 1, 0).getDate(); d++) {
@@ -227,15 +255,16 @@ function calendar() {
     const b = document.createElement("button");
     b.textContent = d;
     b.disabled = true;   // stays locked unless the day's pictures load
-    ready(date).then(ok => { b.disabled = !ok; });
+    checking.push(ready(date).then(ok => { b.disabled = !ok; }));
     b.className = state + (date === p.date ? " current" : "");
     b.setAttribute("aria-label", b.textContent + " " + $("calmonth").textContent + (state ? ", " + { won: "solved", lost: "missed", going: "in progress" }[state] : ""));
     b.onclick = () => { $("cal").close(); if (date !== p.date) pickDay(date); };
     box.append(b);
   }
+  Promise.all(checking).then(() => { if (box.isConnected && checking[0] && month.getMonth() === m) $("checking").hidden = true; });
   const at = s => +s.slice(0, 4) * 12 + +s.slice(5, 7) - 1, away = y * 12 + m - at(first);
   $("calprev").disabled = away <= -12;
-  $("calnext").disabled = away >= 12;
+  $("calnext").disabled = y * 12 + m >= at(today);
 }
 $("meta").onclick = () => { month = new Date(p.date + "T12:00"); calendar(); $("cal").showModal(); };
 $("calprev").onclick = () => { month = new Date(month.getFullYear(), month.getMonth() - 1, 1); calendar(); };
@@ -271,7 +300,8 @@ function open(i) {
   view = (i + n) % n;
   const big = $("big");
   // size the enlarged picture to its own shape, as large as fits on screen
-  big.onload = () => { big.style.width = "min(100%, calc(" + big.naturalWidth / big.naturalHeight + " * (100dvh - 270px)))"; };
+  big.onload = () => { $("stage").style.width = "min(100%, calc(" + big.naturalWidth / big.naturalHeight + " * (100dvh - 270px)))"; };
+  setZoom(1);
   big.src = lv().pics[view]; $("big").alt = "Picture " + (view + 1);
   $("count-big").textContent = "Picture " + (view + 1) + " of " + n;
   $("pick").hidden = over();
@@ -281,8 +311,56 @@ function open(i) {
   if (!$("dlg").open) $("dlg").showModal();
 }
 
+// magnifying glass: tap or scroll to zoom the enlarged picture, drag to move around, pinch on phones
+const stage = $("stage"), fingers = new Map();
+let zoom = 1, panX = 0, panY = 0, moved = 0;
+function place() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  panX = Math.min(0, Math.max(w * (1 - zoom), panX));
+  panY = Math.min(0, Math.max(h * (1 - zoom), panY));
+  $("big").style.transform = "translate(" + panX + "px," + panY + "px) scale(" + zoom + ")";
+  stage.classList.toggle("zoomed", zoom > 1);
+  $("level-zoom").textContent = +zoom.toFixed(1) + "×";
+  $("loupe").setAttribute("aria-label", zoom >= 6 ? "Reset zoom" : "Zoom in");
+}
+function setZoom(next, x = stage.clientWidth / 2, y = stage.clientHeight / 2) {
+  next = Math.min(6, Math.max(1, next));
+  panX = x - (x - panX) * next / zoom;   // keep the spot under the pointer still
+  panY = y - (y - panY) * next / zoom;
+  zoom = next;
+  place();
+}
+const spot = e => { const r = stage.getBoundingClientRect(); return { x: e.clientX - r.left - stage.clientLeft, y: e.clientY - r.top - stage.clientTop }; };
+const step = () => zoom >= 6 ? 1 : zoom >= 3 ? 6 : zoom >= 2 ? 3.5 : 2;
+$("loupe").onclick = () => setZoom(step());
+stage.addEventListener("wheel", e => { e.preventDefault(); const p = spot(e); setZoom(zoom * (e.deltaY < 0 ? 1.25 : 0.8), p.x, p.y); }, { passive: false });
+stage.addEventListener("pointerdown", e => {
+  if (e.target.closest("#loupe")) return;
+  if (!fingers.size) moved = 0;
+  fingers.set(e.pointerId, spot(e));
+  stage.setPointerCapture(e.pointerId);
+});
+stage.addEventListener("pointermove", e => {
+  const was = fingers.get(e.pointerId);
+  if (!was) return;
+  const now = spot(e), other = [...fingers].find(([id]) => id !== e.pointerId)?.[1];
+  fingers.set(e.pointerId, now);
+  moved += Math.hypot(now.x - was.x, now.y - was.y);
+  if (other) {   // pinch
+    const before = Math.hypot(was.x - other.x, was.y - other.y), after = Math.hypot(now.x - other.x, now.y - other.y);
+    moved += 10;
+    if (before) setZoom(zoom * after / before, (now.x + other.x) / 2, (now.y + other.y) / 2);
+  } else { panX += now.x - was.x; panY += now.y - was.y; place(); }
+});
+stage.addEventListener("pointerup", e => {
+  if (!fingers.delete(e.pointerId) || fingers.size || moved > 8) return;
+  const p = spot(e);
+  setZoom(step(), p.x, p.y);   // a plain tap or click
+});
+stage.addEventListener("pointercancel", e => fingers.delete(e.pointerId));
+
 $("guess").onclick = () => guess(sel);
-$("go").onclick = () => { g.level++; resume(); $("msg").textContent = ""; build(); };
+$("go").onclick = () => { g.level++; save(); $("msg").textContent = ""; build(); };
 $("start").onclick = () => { g.started = true; resume(); draw(); };
 setInterval(() => { if (g && g.since) showTime(); }, 100);
 $("show").onclick = showResult;
