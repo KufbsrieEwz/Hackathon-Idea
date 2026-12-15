@@ -48,7 +48,8 @@ async function openingDay() {
 const latest = await openingDay();
 if (!latest) { $("loading").hidden = true; $("lead").textContent = "No puzzle yet. Check back soon."; $("actions").hidden = true; return; }
 let p, num, levels, g;
-const total = SIZES.length;
+let total = SIZES.length;     // the bonus round has just one level
+let isBonus = false;
 
 // repeatable shuffle: the same text always gives the same order
 function shuffle(arr, text) {
@@ -60,9 +61,9 @@ function shuffle(arr, text) {
 }
 
 // deal real photos from the pool level by level, reshuffling only when it runs out
-function deal(day) {
+function deal(day, sizes = SIZES) {
   let deck = [], round = 0;
-  return SIZES.map((size, n) => {
+  return sizes.map((size, n) => {
     const need = Math.min(size * size - 1, new Set(day.real).size), real = [];
     while (real.length < need) {
       if (!deck.length) deck = shuffle(day.real, day.date + "deck" + round++);
@@ -153,7 +154,7 @@ function draw() {
     if (isAI) b.insertAdjacentHTML("beforeend", circle + '<span class="tag">AI</span>');
     else if (wrong) b.insertAdjacentHTML("beforeend", '<span class="tag">REAL</span>');
   });
-  $("level").textContent = "Level " + (g.level + 1) + " of " + total + " · " + size + "×" + size;
+  $("level").textContent = (isBonus ? "Bonus" : "Level " + (g.level + 1) + " of " + total) + " · " + size + "×" + size;
   const left = LIVES - wrongTotal();
   $("lives").innerHTML = Array.from({ length: LIVES }, (_, i) => '<i class="' + (i >= left ? "used" : "") + '"></i>').join("") + " " + left + " left";
   $("zoom").disabled = sel === null; $("guess").disabled = sel === null;
@@ -187,6 +188,11 @@ function stats() {
 
 function result() {
   const r = $("result");
+  if (isBonus) {
+    r.innerHTML = "<h2></h2><p class='yourtime'>Your time <b>" + clock(g.time || 0) + "</b></p>";
+    r.querySelector("h2").textContent = g.cleared ? "Bonus cleared." : "Out of guesses. It was picture " + (lv().answer + 1) + ".";
+    return;
+  }
   r.innerHTML = "<h2></h2><p id='tell'></p>";
   const h = r.querySelector("h2");
   $("tell").textContent = lv().tell;
@@ -220,6 +226,8 @@ function toggleFlag(i) {
 const dealt = {};
 async function pickDay(date) {
   const mine = ++token;
+  isBonus = false; total = SIZES.length;
+  $("lead").textContent = "Find the AI image in each grid. " + total + " levels, " + LIVES + " wrong guesses for the whole run.";
   if (g && g.since) { pause(); save(); }   // stop the clock on the day being left
   setLoading(true);
   const day = await getDay(date);
@@ -237,6 +245,28 @@ async function pickDay(date) {
   $("daytitle").hidden = !title;
   build();
   if (g.done) showResult();
+}
+
+// bonus round: one 2x2 grid from images/bonus/  (ai.png, real1.png, real2.png, real3.png)
+const BONUS = ["ai", "real1", "real2", "real3"].map(n => "images/bonus/" + n + ".png");
+const bonusReady = () => Promise.all(BONUS.map(exists)).then(all => all.every(Boolean));
+
+async function playBonus() {
+  const mine = ++token;
+  if (g && g.since) { pause(); save(); }
+  setLoading(true);
+  const [ai, ...real] = BONUS;
+  const ready = await bonusReady();
+  if (mine !== token || !ready) return;
+  isBonus = true; total = 1; num = 0;
+  p = { date: "bonus", real, levels: [{ ai, tell: "" }] };
+  levels = deal(p, [2]);
+  g = { level: 0, picks: [], cleared: 0, done: false };   // not saved, so it never affects stats
+  $("meta").textContent = "📅 Bonus";
+  $("lead").textContent = "Bonus level. Find the AI image. " + LIVES + " wrong guesses.";
+  $("daytitle").hidden = true;
+  $("msg").textContent = "";
+  build();
 }
 
 // calendar of past puzzles
@@ -266,7 +296,13 @@ function calendar() {
   $("calprev").disabled = away <= -12;
   $("calnext").disabled = y * 12 + m >= at(today);
 }
-$("meta").onclick = () => { month = new Date(p.date + "T12:00"); calendar(); $("cal").showModal(); };
+$("meta").onclick = () => {
+  month = new Date((isBonus ? today : p.date) + "T12:00");
+  calendar();
+  bonusReady().then(ok => { $("bonus").disabled = !ok; });   // needs all four bonus pictures
+  $("cal").showModal();
+};
+$("bonus").onclick = () => { $("cal").close(); playBonus(); };
 $("calprev").onclick = () => { month = new Date(month.getFullYear(), month.getMonth() - 1, 1); calendar(); };
 $("calnext").onclick = () => { month = new Date(month.getFullYear(), month.getMonth() + 1, 1); calendar(); };
 $("calclose").onclick = () => $("cal").close();

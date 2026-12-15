@@ -96,3 +96,6 @@ button.meta{font:600 12px var(--mono);color:var(--fg);padding:7px 10px;border:2p
 #stage.zoomed{cursor:grab}
 #stage.zoomed:active{cursor:grabbing}
 #dlg #loupe{position:absolute;right:8px;bottom:8px;padding:6px 10px;font:600 13px var(--mono);background:#000a;color:#fff;border-color:#fff;border-radius:999px}
+.calfoot{justify-content:space-between;align-items:center}
+.actions.calfoot .primary{flex:0 1 auto}
+#cal #bonus{background:var(--fg);color:var(--bg)}

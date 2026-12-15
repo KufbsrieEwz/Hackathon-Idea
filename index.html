@@ -8,7 +8,7 @@
 <meta name="claude:search" content="Spot the AI is a daily guessing game. Players look at a grid of pictures, one made by AI and the rest real photos, across three levels from 2x2 to 4x4, with three wrong guesses allowed, with streaks and a shareable result.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=IBM+Plex+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <main>
@@ -16,7 +16,7 @@
   <p id="daytitle" hidden></p>
   <p class="lead" id="lead"></p>
   <div class="bar"><strong id="level"></strong><span id="time" role="timer">0:00.0</span><div id="lives"></div></div>
-  <div id="board"><div id="grid"></div><div id="loading" role="status"><i></i>Loading pictures…</div><button id="start" class="primary" hidden>Start the puzzle</button></div>
+  <div id="board"><div id="grid"></div><div id="loading" role="status"><i></i>Loading pictures…</div><button id="start" class="primary" hidden>Start the timer</button></div>
   <p id="msg" role="status" aria-live="polite"></p>
   <div class="actions" id="actions">
     <button id="zoom" disabled>Enlarge</button>
@@ -31,11 +31,11 @@
   <p id="checking" role="status" hidden>Checking days…</p>
   <div id="days"></div>
   <p class="legend"><span class="won">solved</span><span class="lost">missed</span><span class="going">in progress</span></p>
-  <div class="actions"><button id="calclose">Close</button></div>
+  <div class="actions calfoot"><button id="bonus" class="primary" disabled>Play bonus level</button><button id="calclose">Close</button></div>
 </dialog>
 <dialog id="res"><section id="result"></section><div class="actions"><button id="resclose">Back to the grid</button></div></dialog>
 <dialog id="dlg"><p id="count-big"></p><div id="stage"><img id="big" alt="" draggable="false"><button id="loupe" type="button" aria-label="Zoom in">🔍 <span id="level-zoom">1×</span></button></div><div class="actions"><button id="prev" aria-label="Previous picture">←</button><button id="next" aria-label="Next picture">→</button><button id="bigflag">⚑ Flag</button><button id="pick" class="primary" style="background:var(--mark);border-color:var(--mark);color:var(--sheet)">This one is AI</button><button id="close" >Close</button></div></dialog>
-<script src="puzzles.js?v=5"></script>
-<script src="script.js?v=5"></script>
+<script src="puzzles.js?v=7"></script>
+<script src="script.js?v=7"></script>
 </body>
 </html>
