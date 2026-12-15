@@ -50,6 +50,7 @@ if (!latest) { $("loading").hidden = true; $("lead").textContent = "No puzzle ye
 let p, num, levels, g;
 let total = SIZES.length;     // the bonus round has just one level
 let isBonus = false;
+const lives = () => isBonus ? 1 : LIVES;   // the bonus round allows a single guess
 
 // repeatable shuffle: the same text always gives the same order
 function shuffle(arr, text) {
@@ -155,8 +156,8 @@ function draw() {
     else if (wrong) b.insertAdjacentHTML("beforeend", '<span class="tag">REAL</span>');
   });
   $("level").textContent = (isBonus ? "Bonus" : "Level " + (g.level + 1) + " of " + total) + " · " + size + "×" + size;
-  const left = LIVES - wrongTotal();
-  $("lives").innerHTML = Array.from({ length: LIVES }, (_, i) => '<i class="' + (i >= left ? "used" : "") + '"></i>').join("") + " " + left + " left";
+  const left = lives() - wrongTotal();
+  $("lives").innerHTML = Array.from({ length: lives() }, (_, i) => '<i class="' + (i >= left ? "used" : "") + '"></i>').join("") + " " + left + " left";
   $("zoom").disabled = sel === null; $("guess").disabled = sel === null;
   $("zoom").hidden = $("guess").hidden = $("flag").hidden = over();
   $("flag").disabled = sel === null || has(picks(), sel);
@@ -263,7 +264,7 @@ async function playBonus() {
   levels = deal(p, [2]);
   g = { level: 0, picks: [], cleared: 0, done: false };   // not saved, so it never affects stats
   $("meta").textContent = "📅 Bonus";
-  $("lead").textContent = "Bonus level. Find the AI image. " + LIVES + " wrong guesses.";
+  $("lead").textContent = "Bonus level. Find the AI image. You only get one guess.";
   $("daytitle").hidden = true;
   $("msg").textContent = "";
   build();
@@ -322,7 +323,7 @@ function guess(i) {
     g.of = total;
     $("msg").textContent = "";
   } else {
-    g.done = wrongTotal() >= LIVES;
+    g.done = wrongTotal() >= lives();
     if (g.done) pause();
     $("msg").textContent = g.done ? "" : "That one is a real photo. Try again.";
   }
