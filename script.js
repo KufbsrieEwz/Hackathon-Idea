@@ -47,7 +47,7 @@ if (!latest) { $("lead").textContent = "No puzzle yet. Check back soon."; $("act
 let p, num, levels, g;
 const total = SIZES.length;
 
-// same shuffle for every player on a given day
+// repeatable shuffle: the same text always gives the same order
 function shuffle(arr, text) {
   let seed = [...text].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
   const rand = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
@@ -67,8 +67,10 @@ function deal(day) {
       if (at < 0) { deck = []; continue; }
       real.push(deck.splice(at, 1)[0]);
     }
-    const pics = shuffle([day.levels[n].ai, ...real], day.date + "level" + n);
-    return { size, pics, answer: pics.indexOf(day.levels[n].ai), tell: day.levels[n].tell };
+    const ai = day.levels[n].ai;
+    const pics = shuffle([ai, ...real], String(Math.random()));   // new positions every visit
+    const old = shuffle([ai, ...real], day.date + "level" + n);   // only for reading older saves
+    return { size, ai, pics, old, answer: pics.indexOf(ai), tell: day.levels[n].tell };
   });
 }
 
@@ -80,8 +82,10 @@ let sel = null, view = 0, cells = [];
 const lv = () => levels[g.level];
 const picks = () => g.picks[g.level] || (g.picks[g.level] = []);
 const flags = () => ((g.flags || (g.flags = []))[g.level] || (g.flags[g.level] = []));   // suspicious pictures
-const solved = () => picks().includes(lv().answer);
-const wrongTotal = () => g.picks.reduce((sum, ps, n) => sum + (ps || []).filter(i => i !== levels[n].answer).length, 0);
+// guesses and flags are saved by file name, because positions change between visits
+const has = (saved, i) => saved.includes(lv().pics[i]);
+const solved = () => picks().includes(lv().ai);
+const wrongTotal = () => g.picks.reduce((sum, ps, n) => sum + (ps || []).filter(f => f !== levels[n].ai).length, 0);
 const over = () => g.done || solved();   // current grid is finished
 
 // the clock runs only while an unsolved grid is on screen
@@ -103,7 +107,7 @@ function build() {
     const b = document.createElement("button");
     b.className = "cell";
     b.onclick = () => {
-      if (over() || picks().includes(i)) { open(i); return; }
+      if (over() || has(picks(), i)) { open(i); return; }
       if (sel === i) { open(i); return; }   // second tap enlarges
       sel = i; $("msg").textContent = "Picture " + (i + 1) + " selected. Tap again to enlarge."; draw();
     };
@@ -120,10 +124,10 @@ function draw() {
   const { size, answer } = lv();
   cells.forEach((b, i) => {
     b.querySelectorAll("span,svg").forEach(e => e.remove());
-    const wrong = picks().includes(i) && i !== answer, isAI = over() && i === answer;
+    const wrong = has(picks(), i) && i !== answer, isAI = over() && i === answer;
     b.className = "cell" + (sel === i ? " sel" : "") + (wrong ? " wrong" : "") + (isAI ? " ai" : "");
     b.insertAdjacentHTML("beforeend", '<span class="n">' + (i + 1) + "</span>");
-    const flagged = !over() && !wrong && flags().includes(i);
+    const flagged = !over() && !wrong && has(flags(), i);
     if (flagged) { b.classList.add("flagged"); b.insertAdjacentHTML("beforeend", '<span class="flag">⚑</span>'); }
     b.setAttribute("aria-label", "Picture " + (i + 1) + (flagged ? ", flagged" : ""));
     if (isAI) b.insertAdjacentHTML("beforeend", circle + '<span class="tag">AI</span>');
@@ -134,8 +138,8 @@ function draw() {
   $("lives").innerHTML = Array.from({ length: LIVES }, (_, i) => '<i class="' + (i >= left ? "used" : "") + '"></i>').join("") + " " + left + " left";
   $("zoom").disabled = sel === null; $("guess").disabled = sel === null;
   $("zoom").hidden = $("guess").hidden = $("flag").hidden = over();
-  $("flag").disabled = sel === null || picks().includes(sel);
-  $("flag").textContent = flags().includes(sel) ? "⚑ Unflag" : "⚑ Flag";
+  $("flag").disabled = sel === null || has(picks(), sel);
+  $("flag").textContent = has(flags(), sel) ? "⚑ Unflag" : "⚑ Flag";
   $("go").hidden = !solved() || g.done;
   $("show").hidden = !g.done;
   if (solved() && !g.done) $("msg").textContent = "Level " + (g.level + 1) + " cleared. " + lv().tell;
@@ -171,7 +175,7 @@ function result() {
     r.insertAdjacentHTML("beforeend", "<p class='yourtime'>Your time <b>" + clock(g.time) + "</b>" + (full.length ? " · best full clear " + clock(Math.min(...full)) : "") + "</p>");
   }
   h.textContent = g.cleared === total ? "You beat all " + total + " levels." : "Out of guesses. It was picture " + (lv().answer + 1) + ".";
-  const rows = g.picks.map((ps, n) => (n + 1) + " " + ps.map(i => i === levels[n].answer ? "🟩" : "🟥").join(""));
+  const rows = g.picks.map((ps, n) => (n + 1) + " " + ps.map(f => f === levels[n].ai ? "🟩" : "🟥").join(""));
   const share = "Spot the AI " + (num > 0 ? "No. " + num : flip(p.date)) + " " + g.cleared + "/" + total + (g.time !== undefined ? " ⏱ " + clock(g.time) : "") + "\n" + rows.join("\n") +
     (location.protocol.startsWith("http") ? "\n" + location.href.split("#")[0] : "");
   r.insertAdjacentHTML("beforeend",
@@ -186,18 +190,22 @@ function result() {
 }
 
 function toggleFlag(i) {
-  if (i === null || over() || picks().includes(i)) return;
-  const at = flags().indexOf(i);
-  at < 0 ? flags().push(i) : flags().splice(at, 1);
+  if (i === null || over() || has(picks(), i)) return;
+  const at = flags().indexOf(lv().pics[i]);
+  at < 0 ? flags().push(lv().pics[i]) : flags().splice(at, 1);
   save(); draw();
 }
 
 // switch to another day without reloading the page
+const dealt = {};
 async function pickDay(date) {
   const day = await getDay(date);
-  p = day; levels = deal(day);
+  p = day; levels = dealt[date] || (dealt[date] = deal(day));
   num = Math.round((new Date(date + "T12:00") - new Date(first + "T12:00")) / 864e5) + 1;
   g = data.games[date] || (data.games[date] = { level: 0, picks: [], cleared: 0, done: false });
+  // older saves stored positions; turn them into file names
+  for (const saved of [g.picks, g.flags || []])
+    saved.forEach((list, n) => list && list.forEach((v, k) => { if (typeof v === "number") list[k] = levels[n].old[v]; }));
   $("meta").textContent = "📅 " + (num > 0 ? "No. " + num + " · " : "") + new Date(date + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
   $("msg").textContent = "";
   build();
@@ -240,8 +248,8 @@ function showResult() {
 }
 
 function guess(i) {
-  if (i === null || over() || picks().includes(i)) return;
-  picks().push(i);
+  if (i === null || over() || has(picks(), i)) return;
+  picks().push(lv().pics[i]);
   if (i === lv().answer) {
     pause();
     g.cleared = g.level + 1;
@@ -267,9 +275,9 @@ function open(i) {
   big.src = lv().pics[view]; $("big").alt = "Picture " + (view + 1);
   $("count-big").textContent = "Picture " + (view + 1) + " of " + n;
   $("pick").hidden = over();
-  $("pick").disabled = picks().includes(view);
-  $("bigflag").hidden = over() || picks().includes(view);
-  $("bigflag").textContent = flags().includes(view) ? "⚑ Unflag" : "⚑ Flag";
+  $("pick").disabled = has(picks(), view);
+  $("bigflag").hidden = over() || has(picks(), view);
+  $("bigflag").textContent = has(flags(), view) ? "⚑ Unflag" : "⚑ Flag";
   if (!$("dlg").open) $("dlg").showModal();
 }
 
