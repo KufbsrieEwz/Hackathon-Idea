@@ -15,27 +15,25 @@ const pathIn = date => f => f.includes("/") ? f : "images/" + flip(date) + "/" +
 const aiFiles = date => SIZES.map((_, n) => pathIn(date)(entries[date]?.levels?.[n]?.ai || "ai" + (n + 1) + ".png"));
 const realFile = (date, n) => pathIn(date)("real" + two(n) + ".png");
 
-// a day can be picked once its pictures are really in its folder.
-// On a web server we only ask whether each file exists, without downloading it.
+// Every day has exactly ai1-ai3.png and real01-real26.png, so nothing is ever searched for.
+// A day exists if its ai1.png exists: one small request per day, remembered for the visit.
+const REAL_COUNT = 26;
 const probe = src => new Promise(done => { const i = new Image(); i.onload = () => done(true); i.onerror = () => done(false); i.src = src; });
-const known = {};
-const exists = src => known[src] || (known[src] = location.protocol.startsWith("http")
-  ? fetch(src, { method: "HEAD" }).then(r => r.ok || (r.status !== 404 && probe(src)), () => probe(src))
-  : probe(src));
-function ready(date) {
-  if (date > today) return Promise.resolve(false);   // future days are locked
-  const need = aiFiles(date).concat(entries[date]?.real ? [] : [realFile(date, 15)]);
-  return Promise.all(need.map(exists)).then(all => all.every(Boolean));
-}
+const known = {};   // file -> Promise<boolean>
+const memo = (() => { try { return JSON.parse(sessionStorage.getItem("spotai-found")) || {}; } catch { return {}; } })();
+const remember = (src, ok) => { memo[src] = ok; try { sessionStorage.setItem("spotai-found", JSON.stringify(memo)); } catch {} return ok; };
+const exists = src => src in memo ? Promise.resolve(memo[src]) : known[src] || (known[src] = (location.protocol.startsWith("http")
+  ? fetch(src, { method: "HEAD" }).then(r => r.status === 404 ? false : r.ok || probe(src), () => probe(src))
+  : probe(src)).then(ok => remember(src, ok)));
 
-async function getDay(date) {
+// can this day be played? Future days and days before the first are decided without any request.
+const inRange = date => date >= first && date <= today;
+const dayKnown = date => !inRange(date) ? false : (aiFiles(date)[0] in memo ? memo[aiFiles(date)[0]] : undefined);
+const ready = date => inRange(date) ? exists(aiFiles(date)[0]) : Promise.resolve(false);
+
+function getDay(date) {
   const x = entries[date] || {};
-  let real = x.real && x.real.map(pathIn(date));
-  if (!real) {   // count the real photos in the folder
-    const names = Array.from({ length: 48 }, (_, i) => realFile(date, i + 1));
-    const found = await Promise.all(names.map(exists));
-    real = names.filter((_, i) => found[i]);
-  }
+  const real = x.real ? x.real.map(pathIn(date)) : Array.from({ length: REAL_COUNT }, (_, i) => realFile(date, i + 1));
   const levels = aiFiles(date).map((ai, n) => ({ ai, tell: x.levels?.[n]?.tell || x.tells?.[n] || "" }));
   return { date, real, levels };
 }
@@ -43,7 +41,7 @@ async function getDay(date) {
 // opening day: the newest puzzle up to today
 const shift = (date, n) => { const d = new Date(date + "T12:00"); d.setDate(d.getDate() + n); return key(d); };
 async function openingDay() {
-  for (let n = 0; n <= 60; n++) if (await ready(shift(today, -n))) return shift(today, -n);
+  for (let d = today, n = 0; d >= first && n < 60; d = shift(d, -1), n++) if (await ready(d)) return d;
 }
 const latest = await openingDay();
 if (!latest) { $("loading").hidden = true; $("lead").textContent = "No puzzle yet. Check back soon."; $("actions").hidden = true; return; }
@@ -231,7 +229,7 @@ async function pickDay(date) {
   $("lead").textContent = "Find the AI image in each grid. " + total + " levels, " + LIVES + " wrong guesses for the whole run.";
   if (g && g.since) { pause(); save(); }   // stop the clock on the day being left
   setLoading(true);
-  const day = await getDay(date);
+  const day = getDay(date);
   if (mine !== token) return;
   p = day; levels = dealt[date] || (dealt[date] = deal(day));
   num = Math.round((new Date(date + "T12:00") - new Date(first + "T12:00")) / 864e5) + 1;
@@ -250,7 +248,7 @@ async function pickDay(date) {
 
 // bonus round: one 2x2 grid from images/bonus/  (ai.png, real1.png, real2.png, real3.png)
 const BONUS = ["ai", "real1", "real2", "real3"].map(n => "images/bonus/" + n + ".png");
-const bonusReady = () => Promise.all(BONUS.map(exists)).then(all => all.every(Boolean));
+const bonusReady = () => exists(BONUS[0]);   // ai.png present means the bonus level is set up
 
 async function playBonus() {
   const mine = ++token;
@@ -285,14 +283,16 @@ function calendar() {
     const state = !saved || !saved.started && !saved.done ? "" : saved.done ? (saved.cleared === total ? "won" : "lost") : "going";
     const b = document.createElement("button");
     b.textContent = d;
-    b.disabled = true;   // stays locked unless the day's pictures load
-    checking.push(ready(date).then(ok => { b.disabled = !ok; }));
+    const cached = dayKnown(date);
+    b.disabled = cached !== true;   // locked unless the day is known to exist
+    if (cached === undefined) checking.push(ready(date).then(ok => { b.disabled = !ok; }));
     b.className = state + (date === p.date ? " current" : "");
     b.setAttribute("aria-label", b.textContent + " " + $("calmonth").textContent + (state ? ", " + { won: "solved", lost: "missed", going: "in progress" }[state] : ""));
     b.onclick = () => { $("cal").close(); if (date !== p.date) pickDay(date); };
     box.append(b);
   }
-  Promise.all(checking).then(() => { if (box.isConnected && checking[0] && month.getMonth() === m) $("checking").hidden = true; });
+  $("checking").hidden = !checking.length;
+  Promise.all(checking).then(() => { if (month.getMonth() === m && month.getFullYear() === y) $("checking").hidden = true; });
   const at = s => +s.slice(0, 4) * 12 + +s.slice(5, 7) - 1, away = y * 12 + m - at(first);
   $("calprev").disabled = away <= -12;
   $("calnext").disabled = y * 12 + m >= at(today);
